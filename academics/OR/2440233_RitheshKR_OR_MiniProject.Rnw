@@ -1,0 +1,601 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{float}
+\floatplacement{table}{H}
+\floatplacement{figure}{H}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small STA 402C Operations Research -- Mini Project}
+\rhead{\small 2440233}
+\cfoot{\thepage}
+
+\begin{document}
+
+<<setup, include=FALSE, purl=FALSE>>=
+library(knitr)
+opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, comment = "",
+               fig.align = "center", fig.pos = "H", fig.width = 6.5,
+               fig.height = 4, out.width = "0.8\\linewidth", tidy = FALSE)
+read_chunk("game_solvers.R")
+@
+
+<<load-functions, include=FALSE>>=
+# STA 402C OR Mini Project - Rithesh K R (2440233)
+# Solves the ticketless-travel game and builds the report tables and plots.
+source("game_solvers.R")
+library(lpSolve)
+library(knitr)
+par_tab <- read.csv("data/parameters.csv")
+drives  <- read.csv("data/ticket_checking_drives.csv")
+val <- setNames(par_tab$value, par_tab$symbol)
+F_    <- val[["F"]]
+fs    <- val[["f_s"]]
+c_    <- val[["c"]]
+P_old <- val[["P_old"]]
+P_new <- val[["P_new"]]
+A_new <- build_payoff(F_, P_new, fs, c_)
+A_old <- build_payoff(F_, P_old, fs, c_)
+sol_new <- solve_2x2(dominance_reduce(A_new)$A)
+sol_old <- solve_2x2(dominance_reduce(A_old)$A)
+pct <- function(x, d = 2) formatC(100 * x, format = "f", digits = d)
+rs  <- function(x, d = 2) formatC(x, format = "f", digits = d, big.mark = ",")
+
+cap_graph <- paste(
+  "Graphical method: expected payoff to the railway for each",
+  "passenger strategy against the checking probability $p$. The",
+  "railway maximises the lower envelope (thick line)."
+)
+cap_penalty <- paste(
+  "Optimal checking probability and equilibrium ticketless",
+  "share as the penalty changes (F = Rs 30, c = Rs 5). Dashed",
+  "lines mark the old and new penalty."
+)
+@
+
+% Title page
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+{\large CHRIST (Deemed to be University), Bengaluru\par}
+{\large Department of Statistics and Data Science\par}
+\vspace{2.5cm}
+{\LARGE\bfseries To Check or Not to Check:\par}
+\vspace{0.3cm}
+{\Large\bfseries A Game-Theoretic Model of Ticketless Travel on\\ South Western Railway's Bengaluru Division\par}
+\vspace{1.5cm}
+{\large Mini Project submitted for\par}
+{\large\bfseries STA 402C : Operations Research\par}
+\vspace{2.5cm}
+{\large Submitted by\par}
+\vspace{0.3cm}
+{\Large Rithesh K R\par}
+{\large Register No. 2440233\par}
+{\large 6 BSc CS\par}
+\vfill
+{\large November 2026\par}
+\end{titlepage}
+
+\begin{abstract}
+Indian Railways relies on ticket checking staff to discourage ticketless travel,
+but checking every passenger is expensive. This project models the daily
+interaction between an unreserved passenger and the railway as a two-person game.
+The passenger chooses whether to buy a full ticket, a cheaper short-distance ticket, or no
+ticket at all. The railway chooses whether to check. Payoffs are built from the actual fare of the
+KSR Bengaluru--Mysuru MEMU service and the penalty under Section 138 of the
+Railways Act, 1989. In June 2026 that penalty was raised from Rs \Sexpr{P_old} to Rs \Sexpr{P_new}.
+The game is solved by the saddle point test, the dominance rule, the $2\times 2$
+formula, the graphical method and the linear programming (simplex) method, all in R.
+Short-ticketing turns out to be a dominated strategy. At the new penalty the railway
+needs to check only \Sexpr{pct(sol_new$p[1])}\% of passengers, against \Sexpr{pct(sol_old$p[1])}\%
+before. The equilibrium share of ticketless passengers also falls from \Sexpr{pct(sol_old$q[2])}\% to
+\Sexpr{pct(sol_new$q[2])}\%. Published fine collections of the Bengaluru Division are
+used to check the model against reality.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Introduction}
+
+Operations Research (OR) is about making the best decision when resources are
+limited. Most OR models, such as linear programming or the transportation problem,
+assume that the decision maker faces a fixed environment. In many real situations,
+however, the outcome also depends on what \emph{another} decision maker does, and
+that person is choosing at the same time with opposite interests. Game theory is
+the branch of OR that handles such situations. Its foundation is the minimax theorem
+of John von Neumann (1928). The theorem says that every two-person zero-sum game has a value,
+which each player can guarantee by using an optimal, possibly random, strategy.
+
+Fare evasion in public transport is a natural example. A transport operator cannot
+check every passenger, because every check costs staff time. If checks are too rare,
+passengers stop buying tickets. If they are too frequent, money is wasted on checking
+honest passengers. Each side therefore has to guess what the other will do. This is
+exactly the kind of conflict that game theory was built for. Inspection problems of
+this type have been studied in OR since the 1960s, for example in arms-control
+verification and tax auditing (Avenhaus, von Stengel and Zamir, 2002).
+
+In India the question is very current. Indian Railways is the largest passenger
+carrier in the country, and ticketless travel is a long-running problem. South Western
+Railway (SWR) alone collected Rs 46.31 crore in fines from ticketless passengers by
+December 2023. On 19--20 June 2026, the Jan Vishwas (Amendment of Provisions) Act, 2026
+doubled the minimum penalty under Sections 137 and 138 of the Railways Act from
+Rs \Sexpr{P_old} to Rs \Sexpr{P_new}. This project uses game theory to answer a practical
+question for the railway: \emph{after the penalty hike, how often should passengers be
+checked, and what level of ticketless travel should be expected?}
+
+\section{Problem Description}
+
+\subsection{Real-world context}
+
+SWR's Bengaluru Division runs MEMU (Mainline Electric Multiple Unit) and ordinary
+passenger trains on routes such as KSR Bengaluru--Mysuru, KSR Bengaluru--Tumakuru and
+Bengaluru--Bangarapet. These trains carry daily commuters in unreserved coaches, and
+there are no entry gates. A passenger can board with or without a ticket, and the
+only control is a random check by the commercial department's ticket checking staff.
+
+The Bengaluru Division regularly reports the results of its checking drives.
+Table~\ref{tab:drives} lists the figures used in this project.
+
+<<drives-table, results='asis'>>=
+d <- drives
+d$avg <- d$fine_rs / d$cases
+out <- data.frame(Period = d$period,
+                  Scope = c("Whole division", "Special drive", "Special drive"),
+                  Cases = format(d$cases, big.mark = ","),
+                  `Fines (Rs lakh)` = rs(d$fine_rs / 1e5),
+                  `Rs per case` = rs(d$avg, 0),
+                  `Min. penalty` = d$penalty_regime, check.names = FALSE)
+cap <- "\\label{tab:drives}Ticket checking results, SWR Bengaluru Division"
+print(kable(out, format = "latex", booktabs = TRUE, align = "llrrrr",
+            linesep = "", caption = cap))
+@
+
+The decision problem studied is that of a single MEMU passenger on the
+KSR Bengaluru--Mysuru route (138 km), facing the railway's checking staff.
+
+\subsection{Data and parameters}
+
+All values except the checking cost come from official rules or published figures
+(Table~\ref{tab:params}).
+
+<<params-table, results='asis'>>=
+p <- par_tab[, c("parameter", "symbol", "value")]
+names(p) <- c("Parameter", "Symbol", "Value (Rs)")
+p$Symbol <- c("$F$", "$f_s$", "$P_{old}$", "$P_{new}$", "$c$")
+print(kable(p, format = "latex", booktabs = TRUE, escape = FALSE,
+            caption = "\\label{tab:params}Model parameters"))
+@
+
+\begin{itemize}[nosep]
+\item \textbf{Fare ($F$).} The Bengaluru--Mysuru MEMU fare is a flat Rs 30. The July 2025 and
+December 2025 fare revisions left second-class ordinary fares unchanged for
+journeys below 215 km.
+\item \textbf{Short ticket ($f_s$).} A passenger may buy a ticket for a nearer station
+(minimum fare Rs 10) and travel beyond it.
+\item \textbf{Penalty ($P$).} Under Section 138, a passenger found without a ticket, or
+travelling beyond the station on the ticket, pays the fare for the journey plus the
+excess charge (penalty). So a caught passenger pays $F + P$ in both cases.
+\item \textbf{Checking cost ($c$).} The railway does not publish this, so it is estimated.
+A ticket examiner at Pay Level 3 (entry basic pay Rs 21,700) costs about Rs 35,000 a month
+with allowances. That is roughly Rs 1,350 per working day. At about 300 passengers checked
+per day, one check costs about Rs \Sexpr{c_}. Section~\ref{sec:sens} shows how the
+results change if $c$ is different.
+\end{itemize}
+
+\subsection{Assumptions}
+\begin{enumerate}[nosep]
+\item Two players: the railway (through its checking staff) and a single passenger.
+\item Both choose at the same time. The passenger does not know whether this train
+will be checked, and the railway does not know whether this passenger holds a ticket.
+\item Both know the fare, the penalty and (roughly) the cost of checking.
+\item A check always finds an invalid ticket, and every caught passenger pays.
+\item Payoffs are measured in rupees per passenger trip. Moral or social costs of
+evading are ignored, so the model describes a purely money-minded passenger.
+\end{enumerate}
+
+\section{Mathematical Model}
+
+\subsection{Players and strategies}
+\begin{itemize}[nosep]
+\item \textbf{Player A -- Railway} (row player, maximiser): $A_1$ = Check, $A_2$ = No check.
+\item \textbf{Player B -- Passenger} (column player, minimiser): $B_1$ = Buy full ticket,
+$B_2$ = Short ticket, $B_3$ = No ticket.
+\end{itemize}
+
+\subsection{Payoffs}
+The payoff $a_{ij}$ is the net amount (in rupees) the railway receives from the
+passenger trip, after the cost of checking:
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+ & Buy ($B_1$) & Short ticket ($B_2$) & No ticket ($B_3$)\\
+\midrule
+Check ($A_1$)    & $F - c$ & $F + P - c$ & $F + P - c$\\
+No check ($A_2$) & $F$     & $f_s$       & $0$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With $F = \Sexpr{F_}$, $f_s = \Sexpr{fs}$, $c = \Sexpr{c_}$ and $P = \Sexpr{P_new}$:
+\[
+A = \begin{pmatrix} \Sexpr{A_new[1,1]} & \Sexpr{A_new[1,2]} & \Sexpr{A_new[1,3]}\\
+\Sexpr{A_new[2,1]} & \Sexpr{A_new[2,2]} & \Sexpr{A_new[2,3]} \end{pmatrix}
+\]
+
+\textbf{Why this can be treated as a zero-sum game.} The passenger's loss is the amount
+paid. The railway's gain is that amount minus $c$ whenever it checks. The cost $c$
+depends only on the railway's own action, not on the passenger's choice. So it does not
+change which option is best for the passenger, and the optimal strategies are exactly
+those of the zero-sum game with matrix $A$.
+
+\subsection{Mixed strategies and objective}
+Let the railway check with probability $p$ and not check with probability $1-p$. Let
+the passenger play $B_1, B_2, B_3$ with probabilities $q_1, q_2, q_3$. The expected
+payoff is
+\[
+E(p, q) = \sum_{i}\sum_{j} p_i\, a_{ij}\, q_j .
+\]
+The railway chooses $p$ to \emph{maximise} the smallest expected payoff the
+passenger can force (maximin). The passenger chooses $q$ to \emph{minimise} the
+largest expected payoff the railway can obtain (minimax). By the minimax theorem the two are
+equal, and the common value $v$ is the value of the game.
+
+\subsection{Linear programming formulation}
+Add a constant $k$ so that all entries are positive, and let $v' = v + k$. Define
+$x_i = p_i / v'$ and $y_j = q_j / v'$.
+
+\textbf{Railway (Player A):}
+\begin{align*}
+\text{Minimise } \; & Z = x_1 + x_2 \quad \left(= 1/v'\right)\\
+\text{subject to } \; & a'_{11}x_1 + a'_{21}x_2 \ge 1,\quad
+a'_{12}x_1 + a'_{22}x_2 \ge 1,\quad a'_{13}x_1 + a'_{23}x_2 \ge 1,\\
+& x_1, x_2 \ge 0.
+\end{align*}
+
+\textbf{Passenger (Player B)}, the dual problem:
+\begin{align*}
+\text{Maximise } \; & W = y_1 + y_2 + y_3 \quad \left(= 1/v'\right)\\
+\text{subject to } \; & a'_{11}y_1 + a'_{12}y_2 + a'_{13}y_3 \le 1,\quad
+a'_{21}y_1 + a'_{22}y_2 + a'_{23}y_3 \le 1,\\
+& y_1, y_2, y_3 \ge 0,
+\end{align*}
+where $a'_{ij} = a_{ij} + k$. The decision variables are $x_i$ and $y_j$. The objective is
+to minimise (or maximise) their sum, and the non-negativity conditions follow from
+probabilities being non-negative.
+
+\section{Methodology}
+
+Game theory is used because the outcome for the railway depends on a choice made by
+another party with opposite interests. An ordinary LPP cannot capture this, since it
+treats the passenger's behaviour as fixed. The game is solved in the order taught in
+the course, and every method should give the same answer:
+
+\begin{enumerate}[nosep]
+\item \textbf{Saddle point test.} Compare maximin and minimax. If they are equal, the
+game has a pure-strategy solution. If not, mixed strategies are needed.
+\item \textbf{Dominance rule.} Delete any strategy that is never better than another
+one. This reduces the $2\times 3$ game to a $2\times 2$ game.
+\item \textbf{Algebraic $2\times 2$ formula.} Solve the reduced game in closed form.
+This also gives general formulas in terms of $F$, $P$ and $c$.
+\item \textbf{Graphical method} for the $2\times n$ game. Plot the passenger's options as
+lines against $p$ and find the highest point of the lower envelope.
+\item \textbf{Linear programming (simplex) method}, using the \texttt{lpSolve} package,
+on the full $2\times 3$ game as an independent check.
+\end{enumerate}
+
+The model is then solved for both the old (Rs \Sexpr{P_old}) and new (Rs \Sexpr{P_new})
+penalty. The results are compared with published checking data, and a sensitivity analysis
+covers fares and checking costs.
+
+\section{Solution Using R}
+
+All computations were done in R \Sexpr{paste(R.version$major, R.version$minor, sep = ".")}
+with the \texttt{lpSolve} package. The functions below are in \texttt{game\_solvers.R},
+which is submitted with this report.
+
+\subsection{Building the payoff matrix}
+<<build_payoff, echo=TRUE, eval=FALSE, purl=FALSE>>=
+@
+<<show-matrix, echo=TRUE>>=
+A <- build_payoff(fare = 30, penalty = 500, short_fare = 10, cost = 5)
+A
+@
+
+\subsection{Step 1: Saddle point test}
+<<saddle_point, echo=TRUE, eval=FALSE, purl=FALSE>>=
+@
+<<run-saddle, echo=TRUE>>=
+sp <- saddle_point(A)
+sp[c("maximin", "minimax", "has_saddle")]
+@
+Maximin $= \Sexpr{saddle_point(A_new)$maximin} \ne$ minimax $= \Sexpr{saddle_point(A_new)$minimax}$,
+so there is \textbf{no saddle point}. Neither player has a single best pure strategy, and
+the game must be solved in mixed strategies. The value lies between
+\Sexpr{saddle_point(A_new)$maximin} and \Sexpr{saddle_point(A_new)$minimax}.
+
+\subsection{Step 2: Dominance}
+<<dominance_reduce, echo=TRUE, eval=FALSE, purl=FALSE>>=
+@
+<<run-dominance, echo=TRUE>>=
+red <- dominance_reduce(A)
+red$removed
+red$A
+@
+Column $B_2$ (short ticket) gives $(\Sexpr{A_new[1,2]}, \Sexpr{A_new[2,2]})$ and column $B_3$
+(no ticket) gives $(\Sexpr{A_new[1,3]}, \Sexpr{A_new[2,3]})$. For the passenger, who wants to
+pay less, $B_3$ is never worse and is strictly better when there is no check. So
+\textbf{short ticketing is dominated}. Because Section 138 charges the full fare plus penalty
+to both kinds of offender, a money-minded passenger gains nothing from buying a short ticket.
+
+\subsection{Step 3: Algebraic solution of the reduced $2 \times 2$ game}
+<<solve_2x2, echo=TRUE, eval=FALSE, purl=FALSE>>=
+@
+<<run-2x2, echo=TRUE>>=
+s <- solve_2x2(red$A)
+s
+@
+
+In symbols, with the reduced matrix $\begin{pmatrix} F-c & F+P-c\\ F & 0\end{pmatrix}$ and
+$D = (F-c) + 0 - (F+P-c) - F = -(F+P)$:
+\begin{align*}
+p^* &= \frac{0 - F}{D} = \frac{F}{F+P}, \qquad
+q_3^* = 1 - \frac{0-(F+P-c)}{D} = \frac{c}{F+P},\\
+v &= \frac{(F-c)\cdot 0 - (F+P-c)F}{D} = F - \frac{cF}{F+P}.
+\end{align*}
+With $F = \Sexpr{F_}$ and $P = \Sexpr{P_new}$: $p^* = \Sexpr{F_}/\Sexpr{F_+P_new} =
+\Sexpr{round(sol_new$p[1], 4)}$, $q_3^* = \Sexpr{c_}/\Sexpr{F_+P_new} = \Sexpr{round(sol_new$q[2], 4)}$
+and $v = \Sexpr{round(sol_new$v, 2)}$.
+
+\subsection{Step 4: Graphical method}
+<<graphical_2xn, echo=TRUE, eval=FALSE, purl=FALSE>>=
+@
+<<run-graph, echo=TRUE>>=
+g <- graphical_2xn(A)
+g[c("p", "v", "active")]
+@
+
+<<graph-plot, fig.cap=cap_graph>>=
+pp <- seq(0, 0.25, length.out = 500)
+lines_mat <- sapply(colnames(A), function(j) pp * A[1, j] + (1 - pp) * A[2, j])
+env <- apply(lines_mat, 1, min)
+par(mar = c(4.2, 4.2, 1, 1))
+matplot(pp, lines_mat, type = "l", lty = c(1, 2, 1), lwd = 1.5,
+        col = c("darkgreen", "orange3", "firebrick"),
+        xlab = "p = probability that the railway checks",
+        ylab = "Expected payoff to railway (Rs)", ylim = c(0, 80))
+lines(pp, env, lwd = 4, col = rgb(0, 0, 0, 0.35))
+points(g$p, g$v, pch = 19, cex = 1.3)
+text(g$p, g$v, sprintf("  p* = %.4f, v = %.2f", g$p, g$v),
+     adj = c(0, 1.6), cex = 0.85)
+legend("topleft", bty = "n", lty = c(1, 2, 1), lwd = 1.5,
+       col = c("darkgreen", "orange3", "firebrick"),
+       legend = c("B1: Buy ticket", "B2: Short ticket", "B3: No ticket"))
+@
+
+The highest point of the lower envelope is where the ``Buy'' and ``No ticket'' lines
+cross, at $p^* = \Sexpr{round(graphical_2xn(A_new)$p, 4)}$. The short-ticket line stays above the
+no-ticket line for every $p$, so it never touches the envelope. This agrees with the
+dominance result.
+
+\subsection{Step 5: Linear programming (simplex) method}
+<<solve_lp, echo=TRUE, eval=FALSE, purl=FALSE>>=
+@
+<<run-lp, echo=TRUE>>=
+l <- solve_lp(A)
+l$status        # 0 = optimal solution found
+round(l$p, 4)   # railway's optimal strategy
+round(l$q, 4)   # passenger's optimal strategy
+round(l$v, 4)   # value of the game
+@
+The simplex method works on the full $2\times 3$ matrix without first removing the dominated
+column. It still gives $q_2 = 0$, the same $p^*$ and the same value.
+
+\subsection{Cross-check of all methods}
+<<crosscheck, results='asis'>>=
+l <- solve_lp(A_new)
+g <- graphical_2xn(A_new)
+cc <- data.frame(Method = c("Algebraic 2x2 formula", "Graphical method",
+                            "LP (simplex)"),
+                 p = c(sol_new$p[1], g$p, l$p[1]),
+                 q3 = c(sol_new$q[2], g$q[2], l$q[3]),
+                 v = c(sol_new$v, g$v, l$v))
+cc[, 2:4] <- lapply(cc[, 2:4], function(x) sprintf("%.4f", x))
+names(cc) <- c("Method", "$p^*$ (check)", "$q_3^*$ (no ticket)",
+               "Value $v$ (Rs)")
+cap <- "\\label{tab:cross}All three methods give the same solution ($P$ = Rs 500)"
+print(kable(cc, format = "latex", booktabs = TRUE, escape = FALSE,
+            align = "lrrr", caption = cap))
+@
+
+\section{Results and Interpretation}
+
+\subsection{Optimal strategies before and after the penalty hike}
+
+<<results-table, results='asis'>>=
+summary_col <- function(sol) {
+  c(paste0(pct(sol$p[1]), "\\%"), rs(1000 * sol$p[1], 1),
+    paste0(pct(sol$q[2]), "\\%"), rs(1000 * sol$q[2], 1), rs(sol$v))
+}
+rt <- data.frame(Quantity = c("Optimal checking probability $p^*$",
+                              "Passengers checked (per 1000)",
+                              "Equilibrium ticketless share $q_3^*$",
+                              "Ticketless passengers (per 1000)",
+                              "Value of game $v$ (Rs per trip)"),
+                 Old = summary_col(sol_old),
+                 New = summary_col(sol_new))
+names(rt) <- c("",
+               paste0("$P$ = Rs ", P_old, " (before June 2026)"),
+               paste0("$P$ = Rs ", P_new, " (from June 2026)"))
+cap <- paste("\\label{tab:results}Solution of the game,",
+             "KSR Bengaluru--Mysuru MEMU ($F$ = Rs 30, $c$ = Rs 5)")
+print(kable(rt, format = "latex", booktabs = TRUE, escape = FALSE,
+            align = "lrr", caption = cap))
+@
+
+\textbf{Railway.} The railway should check passengers \emph{at random} with probability
+$p^* = F/(F+P)$. At the new penalty this is \Sexpr{pct(sol_new$p[1])}\%, about
+\Sexpr{round(1000 * sol_new$p[1])} passengers in every 1000. Before the hike it was
+\Sexpr{pct(sol_old$p[1])}\%. Doubling the penalty lets the railway almost halve its
+checking effort. The reason is that each passenger compares the sure cost of a ticket ($F$)
+with the expected cost of being caught ($p(F+P)$). A larger penalty makes a smaller
+checking rate enough to keep the two equal.
+
+\textbf{Passenger.} In equilibrium a money-minded passenger travels without a ticket with
+probability $q_3^* = c/(F+P)$. That is \Sexpr{pct(sol_new$q[2])}\% now, against
+\Sexpr{pct(sol_old$q[2])}\% before. Short tickets are never used. Notice that the passenger's
+equilibrium behaviour is fixed by the \emph{railway's} cost $c$, while the railway's
+equilibrium checking rate is fixed by the \emph{passenger's} fare. Each player's mix is
+chosen to make the \emph{other} player indifferent.
+
+\textbf{Value.} The railway can guarantee about Rs \Sexpr{rs(sol_new$v)} per trip out of the
+Rs 30 fare. The difference, Rs \Sexpr{rs(F_ - sol_new$v)}, is the unavoidable cost of
+enforcement. The penalty hike raises the guaranteed revenue from
+Rs \Sexpr{rs(sol_old$v)} to Rs \Sexpr{rs(sol_new$v)} per trip.
+
+<<penalty-plot, fig.cap=cap_penalty>>=
+P_seq <- seq(100, 1000, by = 10)
+par(mar = c(4.2, 4.2, 1, 1))
+plot(P_seq, 100 * F_ / (F_ + P_seq), type = "l", lwd = 2, col = "navy",
+     xlab = "Minimum penalty P (Rs)", ylab = "Percent of passengers",
+     ylim = c(0, 25))
+lines(P_seq, 100 * c_ / (F_ + P_seq), lwd = 2, col = "firebrick")
+abline(v = c(P_old, P_new), lty = 2, col = "grey40")
+text(c(P_old, P_new), 15, c("old", "new"), pos = 4, cex = 0.85)
+legend("topright", inset = 0.02, cex = 0.85, bty = "n", lwd = 2,
+       col = c("navy", "firebrick"),
+       legend = c("Optimal checking probability p*", "Ticketless share q3*"))
+@
+
+\subsection{Comparison with published data}
+
+The model predicts that a caught passenger pays $F + P$. So the average amount collected per
+case should rise by roughly the increase in the penalty once the new rule applies.
+Table~\ref{tab:drives} shows this pattern:
+
+\begin{itemize}[nosep]
+\item Under the old Rs 250 penalty, the average collection was very stable:
+Rs \Sexpr{rs(drives$fine_rs[1]/drives$cases[1], 0)} per case in 2023 and
+Rs \Sexpr{rs(drives$fine_rs[2]/drives$cases[2], 0)} in the May 2026 drive.
+\item In the November 2026 drive, after the hike, it was
+Rs \Sexpr{rs(drives$fine_rs[3]/drives$cases[3], 0)} per case. That is a rise of
+Rs \Sexpr{rs(drives$fine_rs[3]/drives$cases[3] - drives$fine_rs[2]/drives$cases[2], 0)}.
+\end{itemize}
+
+The rise is larger than the Rs 250 increase in the minimum penalty. The drive figures
+also include long-distance and other irregular-travel cases, where fares are higher.
+The other penalties revised under the same Act were raised as well. The direction and
+size of the change are consistent with the model.
+
+In the November drive, \Sexpr{drives$staff[3]} staff detected \Sexpr{format(drives$cases[3], big.mark=",")}
+cases in a single day, about \Sexpr{round(drives$cases[3]/drives$staff[3])} cases per staff member.
+Ticketless travel is therefore still common in practice. A model of purely money-minded
+passengers predicts below 1\% evasion, so real checking is probably well below $p^*$ on most
+trains, with occasional intensive drives. This is one of the limitations noted below.
+
+\subsection{Sensitivity analysis}\label{sec:sens}
+
+Fares differ across routes, and the checking cost $c$ was estimated. Table~\ref{tab:sens}
+shows how the two key results change. The required checking rate $p^*$ depends only on
+$F$ and $P$, so the uncertainty in $c$ affects only the ticketless share.
+
+<<sens-table, results='asis'>>=
+grid <- expand.grid(c = c(2, 5, 10), F = c(10, 30, 60))
+grid$p_old <- grid$F / (grid$F + P_old)
+grid$p_new <- grid$F / (grid$F + P_new)
+grid$e_old <- grid$c / (grid$F + P_old)
+grid$e_new <- grid$c / (grid$F + P_new)
+st <- data.frame(`$F$ (Rs)` = grid$F, `$c$ (Rs)` = grid$c,
+                 `$p^*$ old` = pct(grid$p_old),
+                 `$p^*$ new` = pct(grid$p_new),
+                 `$q_3^*$ old` = pct(grid$e_old),
+                 `$q_3^*$ new` = pct(grid$e_new),
+                 check.names = FALSE)
+cap <- paste("\\label{tab:sens}Optimal checking rate and ticketless share (\\%)",
+             "for different fares and checking costs")
+print(kable(st, format = "latex", booktabs = TRUE, escape = FALSE,
+            align = "rrrrrr", caption = cap))
+@
+
+Longer journeys (higher $F$) need more frequent checking, because a passenger saves more
+by not buying a ticket. For every combination, the penalty hike reduces both the
+required checking rate and the ticketless share.
+
+\subsection{Managerial insights}
+\begin{enumerate}[nosep]
+\item \textbf{Check at random, not on a fixed pattern.} If checks are predictable (for example,
+always the same train or the same weekday), passengers simply avoid them. The optimal
+policy is a random checking rate of $p^*$.
+\item \textbf{Re-plan staff after the hike.} With the higher penalty, about
+\Sexpr{pct(sol_new$p[1], 1)}\% of passengers need to be checked instead of
+\Sexpr{pct(sol_old$p[1], 1)}\%. Staff can be moved from short routes to long-distance
+unreserved coaches, where $F$ and hence $p^*$ are higher.
+\item \textbf{Check more where fares are higher.} Since $p^* = F/(F+P)$, checking effort should
+be roughly proportional to the fare at stake. Expensive routes deserve more checks than
+short suburban hops.
+\item \textbf{Short-ticketing needs no special drive.} Because the law already treats it like
+ticketless travel, it is a dominated strategy for a rational passenger.
+\item \textbf{Cheaper checking lowers evasion.} The ticketless share $c/(F+P)$ falls when checking
+becomes cheaper. Handheld ticket-verification terminals and UTS mobile tickets with QR
+checks reduce $c$, and so directly reduce evasion.
+\end{enumerate}
+
+\section{Conclusion}
+
+This project modelled ticketless travel on the SWR Bengaluru Division as a two-person game
+between the railway and a passenger. The payoffs came from real fares and the Section 138
+penalty. The game has no saddle point. Short-ticketing is a dominated strategy, and the
+reduced game has a simple closed-form solution: check with probability $F/(F+P)$, and expect
+ticketless travel at rate $c/(F+P)$. The algebraic, graphical and linear programming (simplex)
+methods give identical answers. For the Bengaluru--Mysuru MEMU, the June 2026 penalty hike
+cuts the required checking rate from \Sexpr{pct(sol_old$p[1])}\% to \Sexpr{pct(sol_new$p[1])}\%
+and the equilibrium ticketless share from \Sexpr{pct(sol_old$q[2])}\% to \Sexpr{pct(sol_new$q[2])}\%.
+Published fine collections changed in the direction the model predicts.
+
+\textbf{Limitations.} The model assumes a purely money-minded passenger and a check that
+always catches an offender. It treats all passengers as identical, and the checking cost
+had to be estimated. Real passengers also differ in honesty and in their guess of how often
+checks happen.
+
+\textbf{Future scope.} The model could be extended with (i) several routes, using linear
+programming to allocate a fixed number of checking staff across them, (ii) passengers of
+different types (honest and opportunistic), and (iii) data on the actual number of trains
+checked, if the railway releases it, to test the predicted checking rate directly.
+
+\section{References}
+\begin{enumerate}[nosep,label={[\arabic*]}]
+\item Avenhaus, R., von Stengel, B. and Zamir, S. (2002). Inspection games. In R.~J. Aumann and
+S.~Hart (eds.), \emph{Handbook of Game Theory with Economic Applications}, Vol.~3, 1947--1987. Elsevier.
+\item Berkelaar, M. and others (2024). \emph{lpSolve: Interface to `Lp\_solve' to Solve Linear/Integer
+Programs}. R package. \url{https://CRAN.R-project.org/package=lpSolve}
+\item Government of India. \emph{The Railways Act, 1989}, Sections 137 and 138.
+\item Government of India. \emph{The Jan Vishwas (Amendment of Provisions) Act, 2026}.
+\item R Core Team (2026). \emph{R: A Language and Environment for Statistical Computing}.
+R Foundation for Statistical Computing, Vienna.
+\item Taha, H.~A. (2017). \emph{Operations Research: An Introduction}, 10th ed. Pearson.
+\item von Neumann, J. (1928). Zur Theorie der Gesellschaftsspiele. \emph{Mathematische
+Annalen}, 100, 295--320.
+\item von Neumann, J. and Morgenstern, O. (1944). \emph{Theory of Games and Economic Behavior}.
+Princeton University Press.
+\item Xie, Y. (2015). \emph{Dynamic Documents with R and knitr}, 2nd ed. Chapman and Hall/CRC.
+\item Deccan Herald (9 Nov 2026). Ticketless travel: SWR Bengaluru collects Rs 16.71 lakh fine in
+special drive.
+\item News Karnataka (29 May 2026). Bengaluru railway division cracks down on ticketless travel.
+\item Deccan Herald. Bengaluru Division fined 3,68,205 passengers, collected Rs 28.26 crore in 2023.
+\item The Hans India. Ticketless travel in South Western Railway Zone trains: Rs 46 crore fine collected.
+\item Free Press Journal (June 2026). Indian Railways hikes penalties under Jan Vishwas Act: Rs 500
+minimum fine for ticketless travel.
+\item The News Minute (2018). A new MEMU train will cover Bengaluru to Mysuru in under three hours at Rs 30.
+\item Lok Sabha unstarred question reply on penalty for ticketless travel (minimum penalty
+enhanced to Rs 250 w.e.f. 01.07.2004). \url{https://eparlib.nic.in}
+\end{enumerate}
+
+\end{document}
