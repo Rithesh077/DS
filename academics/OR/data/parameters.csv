@@ -1,0 +1,6 @@
+parameter,symbol,value,unit,source
+Full fare KSR Bengaluru-Mysuru MEMU (138 km),F,30,Rs,"MEMU flat fare (The News Minute, 2018); unchanged for 2nd class ordinary journeys under 215 km in the Jul 2025 and Dec 2025 fare revisions"
+Short-distance ticket (minimum 2nd class ordinary fare),f_s,10,Rs,"Indian Railways minimum 2nd class ordinary fare"
+Minimum penalty before June 2026,P_old,250,Rs,"Railways Act 1989 Sec. 137/138; enhanced from Rs 50 to Rs 250 w.e.f. 01.07.2004 (Lok Sabha reply)"
+Minimum penalty from June 2026,P_new,500,Rs,"Jan Vishwas (Amendment of Provisions) Act 2026 amending Sec. 137/138"
+Cost of checking one passenger,c,5,Rs,"Assumption: Pay Level 3 entry basic Rs 21700 + allowances ~ Rs 35000/month, 26 working days, ~300 passengers checked per day"
