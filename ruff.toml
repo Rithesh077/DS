@@ -1,0 +1,10 @@
+# Lint and format settings for the Python code in this repo (notebooks included).
+target-version = "py312"
+line-length = 88
+extend-exclude = [".venv", "local"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# Line length is enforced by `ruff format`; the lines it leaves long are
+# strings (SQL, f-strings) and comments, which shouldn't be split.
+ignore = ["E501"]
