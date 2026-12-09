@@ -7,11 +7,11 @@ step 4: exploratory data analysis
 - observations about patterns and trends
 """
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 import seaborn as sns
-from scipy import stats
 from config import save_fig
+from scipy import stats
 
 
 def eda(df_analysis, best_predictors):
@@ -32,8 +32,15 @@ def eda(df_analysis, best_predictors):
 
     for i, pred in enumerate(best_predictors):
         ax = axes[i]
-        ax.scatter(df_analysis[pred], df_analysis[target], s=28, alpha=0.55,
-                   color=palette[i], edgecolors="white", linewidths=0.3)
+        ax.scatter(
+            df_analysis[pred],
+            df_analysis[target],
+            s=28,
+            alpha=0.55,
+            color=palette[i],
+            edgecolors="white",
+            linewidths=0.3,
+        )
         z = np.polyfit(df_analysis[pred], df_analysis[target], 1)
         xs = np.linspace(df_analysis[pred].min(), df_analysis[pred].max(), 100)
         ax.plot(xs, np.poly1d(z)(xs), "r--", lw=1.5)
@@ -41,7 +48,8 @@ def eda(df_analysis, best_predictors):
         ax.set_xlabel(pred.replace("_", " "))
         ax.set_ylabel("life expectancy (years)")
         ax.set_title(
-            f"{pred.replace('_', ' ')} vs life expectancy  (r={r:.3f}, p={p:.1e})")
+            f"{pred.replace('_', ' ')} vs life expectancy  (r={r:.3f}, p={p:.1e})"
+        )
         ax.grid(alpha=0.3)
         print(f"  {pred:25s} r = {r:.4f}  p = {p:.2e}")
 
@@ -49,23 +57,29 @@ def eda(df_analysis, best_predictors):
     for j in range(n_pred, len(axes)):
         axes[j].set_visible(False)
 
-    fig.suptitle("scatter plots: predictors vs life expectancy",
-                 fontsize=13, weight="bold")
+    fig.suptitle(
+        "scatter plots: predictors vs life expectancy", fontsize=13, weight="bold"
+    )
     plt.tight_layout()
     save_fig(fig, "03_scatter_plots")
 
     # distribution plots
     print("\ndistribution plots:")
     all_vars = [target] + best_predictors
-    fig, axes = plt.subplots(
-        1, len(all_vars), figsize=(4 * len(all_vars), 4.5))
+    fig, axes = plt.subplots(1, len(all_vars), figsize=(4 * len(all_vars), 4.5))
     if len(all_vars) == 1:
         axes = [axes]
     for i, col in enumerate(all_vars):
         ax = axes[i]
         vals = df_analysis[col].dropna()
-        ax.hist(vals, bins=20, density=True, alpha=0.6,
-                color=palette[i % len(palette)], edgecolor="white")
+        ax.hist(
+            vals,
+            bins=20,
+            density=True,
+            alpha=0.6,
+            color=palette[i % len(palette)],
+            edgecolor="white",
+        )
         vals.plot.kde(ax=ax, color="red", lw=1.5)
         ax.set_title(col.replace("_", " "), fontsize=9)
         ax.set_xlabel("")
@@ -76,8 +90,13 @@ def eda(df_analysis, best_predictors):
 
     # data-driven observations
     le_skew = stats.skew(df_analysis[target].dropna())
-    skew_desc = "left-skewed" if le_skew < - \
-        0.5 else "right-skewed" if le_skew > 0.5 else "approximately symmetric"
+    skew_desc = (
+        "left-skewed"
+        if le_skew < -0.5
+        else "right-skewed"
+        if le_skew > 0.5
+        else "approximately symmetric"
+    )
 
     print(f"""
 observations:
@@ -97,6 +116,7 @@ if __name__ == "__main__":
     from step1_data_understanding import load_and_clean
     from step2_variable_identification import identify_variables
     from step3_variable_selection import variable_selection
+
     df = load_and_clean()
     df_analysis = identify_variables(df)
     best_predictors, _ = variable_selection(df_analysis)

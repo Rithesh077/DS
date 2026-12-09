@@ -6,7 +6,10 @@ single command: python main.py
 
 import os
 import webbrowser
+
 from config import OUTPUT_DIR
+from generate_html import generate_html
+from generate_report import generate_report
 from step1_data_understanding import load_and_clean
 from step2_variable_identification import identify_variables
 from step3_variable_selection import variable_selection
@@ -14,8 +17,6 @@ from step4_eda import eda
 from step5_model_estimation import fit_model
 from step6_residual_analysis import residual_analysis
 from step7_discussion import discussion
-from generate_report import generate_report
-from generate_html import generate_html
 
 
 def main():

@@ -8,26 +8,28 @@ step 2: identification of variables
 - generate correlation heatmap
 """
 
-import numpy as np
-import pandas as pd
-import seaborn as sns
 import matplotlib.pyplot as plt
+import numpy as np
+import seaborn as sns
 from config import save_fig
 
 
 def identify_variables(df):
     print("\nstep 2: identification of variables\n")
 
-    cols_of_interest = ["life_expectancy", "expected_schooling",
-                        "mean_schooling", "gni_per_capita"]
+    cols_of_interest = [
+        "life_expectancy",
+        "expected_schooling",
+        "mean_schooling",
+        "gni_per_capita",
+    ]
     df_analysis = df[cols_of_interest].dropna().copy()
 
     # log transformation of gni (diminishing returns of income on health)
     df_analysis["log_gni"] = np.log(df_analysis["gni_per_capita"])
 
     # correlation matrix using analysis variables
-    corr_cols = ["life_expectancy", "expected_schooling",
-                 "mean_schooling", "log_gni"]
+    corr_cols = ["life_expectancy", "expected_schooling", "mean_schooling", "log_gni"]
     corr_matrix = df_analysis[corr_cols].corr().round(3)
     print("correlation matrix:")
     print(corr_matrix.to_string())
@@ -60,17 +62,30 @@ reasoning:
 """)
 
     print(
-        f"analysis dataset: {df_analysis.shape[0]} countries for life expectancy modelling")
+        f"analysis dataset: {df_analysis.shape[0]} countries for life expectancy modelling"
+    )
 
     # correlation heatmap
     labels = ["life exp", "exp schooling", "mean schooling", "log(gni)"]
     fig, ax = plt.subplots(figsize=(9, 7))
-    sns.heatmap(corr_matrix, annot=True, fmt=".3f", cmap="RdBu_r", center=0,
-                square=True, linewidths=0.5, vmin=-1, vmax=1,
-                xticklabels=labels, yticklabels=labels,
-                annot_kws={"size": 12}, ax=ax)
-    ax.set_title("correlation heatmap: life expectancy and candidate predictors",
-                 weight="bold")
+    sns.heatmap(
+        corr_matrix,
+        annot=True,
+        fmt=".3f",
+        cmap="RdBu_r",
+        center=0,
+        square=True,
+        linewidths=0.5,
+        vmin=-1,
+        vmax=1,
+        xticklabels=labels,
+        yticklabels=labels,
+        annot_kws={"size": 12},
+        ax=ax,
+    )
+    ax.set_title(
+        "correlation heatmap: life expectancy and candidate predictors", weight="bold"
+    )
     plt.tight_layout()
     save_fig(fig, "01_correlation_heatmap")
 
@@ -79,5 +94,6 @@ reasoning:
 
 if __name__ == "__main__":
     from step1_data_understanding import load_and_clean
+
     df = load_and_clean()
     df_analysis = identify_variables(df)

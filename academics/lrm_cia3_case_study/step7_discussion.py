@@ -13,7 +13,9 @@ def discussion(model, bp_p, shapiro_p, best_predictors):
     print("\nstep 7: discussion and conclusion\n")
 
     r2_pct = model.rsquared * 100
-    fit_desc = "strong" if r2_pct > 80 else "moderately strong" if r2_pct > 60 else "moderate"
+    fit_desc = (
+        "strong" if r2_pct > 80 else "moderately strong" if r2_pct > 60 else "moderate"
+    )
 
     # data-driven coefficient sign analysis
     coeffs = model.params.drop("const")
@@ -30,10 +32,10 @@ def discussion(model, bp_p, shapiro_p, best_predictors):
         )
     else:
         coeff_text = (
-            f"  all coefficients are positive, meaning higher education levels\n"
-            f"  and higher income are associated with longer life expectancy.\n"
-            f"  this aligns with public health literature on social determinants\n"
-            f"  of health."
+            "  all coefficients are positive, meaning higher education levels\n"
+            "  and higher income are associated with longer life expectancy.\n"
+            "  this aligns with public health literature on social determinants\n"
+            "  of health."
         )
 
     # log_gni interpretation (rigorous)
@@ -127,6 +129,7 @@ if __name__ == "__main__":
     from step3_variable_selection import variable_selection
     from step5_model_estimation import fit_model
     from step6_residual_analysis import residual_analysis
+
     df = load_and_clean()
     df_analysis = identify_variables(df)
     best_predictors, _ = variable_selection(df_analysis)

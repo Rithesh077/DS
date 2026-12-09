@@ -42,7 +42,16 @@ the running notes live in docs/.
 ## running
 
 - r: run scripts in the r folder, or run the shiny app
-- python: create a venv, install dependencies, run scripts in the python folder
+- python: one environment for everything (notebooks included):
 
+  ```bash
+  uv venv --python 3.12 .venv
+  uv pip install -r requirements.txt
+  ```
 
-- R_academics TSA lab 9 dataset: https://fred.stlouisfed.org/series/CPIAUCSL 
+  then pick `.venv` as the interpreter / notebook kernel. `ruff check` and
+  `ruff format` use the settings in `ruff.toml`.
+
+## data sources
+
+- academics/TSA_F lab 9 dataset: https://fred.stlouisfed.org/series/CPIAUCSL
