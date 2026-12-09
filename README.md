@@ -22,9 +22,13 @@ the running notes live in docs/.
 ## what's here
 
 - r scripts and a shiny dashboard
-- python scripts and small utilities
+- python notebooks and small utilities
 - generated outputs go under outputs/ (ignored by default)
 - local datasets go under data/ (ignored by default)
+
+## python notebooks
+
+- [instructor effectiveness modeling](python/instructor_effectiveness.ipynb): normalizes 2,000 edtech batch records into a 3nf sqlite database, decomposes instructor vs course variance and pca structure, derives outcome-based effectiveness tiers via 1d k-means, and predicts tiers from leak-free engagement/consistency features using regularized logistic regression and tree baselines.
 
 ## older work (mostly r)
 
