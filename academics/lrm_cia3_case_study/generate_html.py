@@ -3,19 +3,18 @@ generate a self-contained html presentation with all charts, tables,
 and interpretations embedded. opens automatically in the browser.
 """
 
-import os
-import re
 import base64
 import itertools
+import os
+import re
+
 import numpy as np
 import pandas as pd
-from scipy import stats
 import statsmodels.api as sm
-from statsmodels.stats.diagnostic import het_breuschpagan, het_white, acorr_ljungbox
-from statsmodels.stats.outliers_influence import variance_inflation_factor
-from statsmodels.tsa.stattools import acf
-
 from config import DATASET_PATH, OUTPUT_DIR
+from scipy import stats
+from statsmodels.stats.diagnostic import acorr_ljungbox, het_breuschpagan, het_white
+from statsmodels.stats.outliers_influence import variance_inflation_factor
 
 
 def _img_tag(filename, alt="chart"):
@@ -32,9 +31,9 @@ def _df_to_html(df):
     """convert a dataframe to a styled html table."""
     rows = []
     rows.append("<table>")
-    rows.append("<thead><tr>" +
-                "".join(f"<th>{c}</th>" for c in df.columns) +
-                "</tr></thead>")
+    rows.append(
+        "<thead><tr>" + "".join(f"<th>{c}</th>" for c in df.columns) + "</tr></thead>"
+    )
     rows.append("<tbody>")
     for _, row in df.iterrows():
         cells = []
@@ -131,19 +130,31 @@ def generate_html():
     cols_to_keep = [c for c in cols_to_keep if c < df_clean.shape[1]]
     df_clean = df_clean[df_clean.columns[cols_to_keep]]
     df_clean.columns = [
-        "hdi_rank", "country", "hdi_value",
-        "life_expectancy", "expected_schooling", "mean_schooling",
-        "gni_per_capita", "gni_rank_minus_hdi_rank", "hdi_rank_2022"
-    ][:len(cols_to_keep)]
+        "hdi_rank",
+        "country",
+        "hdi_value",
+        "life_expectancy",
+        "expected_schooling",
+        "mean_schooling",
+        "gni_per_capita",
+        "gni_rank_minus_hdi_rank",
+        "hdi_rank_2022",
+    ][: len(cols_to_keep)]
 
     def strip_footnotes(value):
         if isinstance(value, str):
-            return re.sub(r'[a-z,]', '', value).strip()
+            return re.sub(r"[a-z,]", "", value).strip()
         return value
 
-    numeric_cols = ["hdi_value", "life_expectancy", "expected_schooling",
-                    "mean_schooling", "gni_per_capita", "gni_rank_minus_hdi_rank",
-                    "hdi_rank_2022"]
+    numeric_cols = [
+        "hdi_value",
+        "life_expectancy",
+        "expected_schooling",
+        "mean_schooling",
+        "gni_per_capita",
+        "gni_rank_minus_hdi_rank",
+        "hdi_rank_2022",
+    ]
     for col in numeric_cols:
         if col in df_clean.columns:
             df_clean[col] = df_clean[col].apply(strip_footnotes)
@@ -153,8 +164,12 @@ def generate_html():
     df_clean["country"] = df_clean["country"].astype(str).str.strip()
     df_clean = df_clean.reset_index(drop=True)
 
-    analysis_cols = ["life_expectancy", "expected_schooling",
-                     "mean_schooling", "gni_per_capita"]
+    analysis_cols = [
+        "life_expectancy",
+        "expected_schooling",
+        "mean_schooling",
+        "gni_per_capita",
+    ]
 
     # mean imputation
     for col in analysis_cols:
@@ -175,16 +190,21 @@ def generate_html():
             subset_list = list(subset)
             X_sel = sm.add_constant(df_analysis[subset_list])
             mdl = sm.OLS(y_sel, X_sel).fit()
-            results.append({
-                "predictors": " + ".join(subset_list),
-                "n_predictors": len(subset_list),
-                "r_squared": mdl.rsquared,
-                "adj_r_squared": mdl.rsquared_adj,
-                "aic": mdl.aic,
-                "bic": mdl.bic,
-            })
-    results_df = pd.DataFrame(results).sort_values(
-        "adj_r_squared", ascending=False).reset_index(drop=True)
+            results.append(
+                {
+                    "predictors": " + ".join(subset_list),
+                    "n_predictors": len(subset_list),
+                    "r_squared": mdl.rsquared,
+                    "adj_r_squared": mdl.rsquared_adj,
+                    "aic": mdl.aic,
+                    "bic": mdl.bic,
+                }
+            )
+    results_df = (
+        pd.DataFrame(results)
+        .sort_values("adj_r_squared", ascending=False)
+        .reset_index(drop=True)
+    )
     best_adj = results_df.iloc[0]
     best_aic_row = results_df.loc[results_df["aic"].idxmin()]
     best_bic_row = results_df.loc[results_df["bic"].idxmin()]
@@ -212,16 +232,16 @@ def generate_html():
     # ── vif ──
     vif_data = pd.DataFrame()
     vif_data["variable"] = X.columns
-    vif_data["vif"] = [variance_inflation_factor(
-        X_const.values, i + 1) for i in range(len(X.columns))]
+    vif_data["vif"] = [
+        variance_inflation_factor(X_const.values, i + 1) for i in range(len(X.columns))
+    ]
     vif_data["assessment"] = vif_data["vif"].apply(
-        lambda v: "severe" if v > 10 else "high" if v > 5 else "acceptable")
-    vif_data = vif_data.sort_values(
-        "vif", ascending=True).reset_index(drop=True)
+        lambda v: "severe" if v > 10 else "high" if v > 5 else "acceptable"
+    )
+    vif_data = vif_data.sort_values("vif", ascending=True).reset_index(drop=True)
 
     # ── correlation matrix ──
-    corr_cols = ["life_expectancy", "expected_schooling",
-                 "mean_schooling", "log_gni"]
+    corr_cols = ["life_expectancy", "expected_schooling", "mean_schooling", "log_gni"]
     corr_matrix = df_analysis[corr_cols].corr().round(3)
     corr_display = corr_matrix.copy()
     corr_display.insert(0, "variable", corr_display.index)
@@ -241,10 +261,17 @@ def generate_html():
 
     # ── derived values ──
     r2_pct = model.rsquared * 100
-    fit_desc = "strong" if r2_pct > 80 else "moderately strong" if r2_pct > 60 else "moderate"
+    fit_desc = (
+        "strong" if r2_pct > 80 else "moderately strong" if r2_pct > 60 else "moderate"
+    )
     le_skew = stats.skew(df_analysis[target].dropna())
-    skew_desc = "left-skewed" if le_skew < - \
-        0.5 else "right-skewed" if le_skew > 0.5 else "approximately symmetric"
+    skew_desc = (
+        "left-skewed"
+        if le_skew < -0.5
+        else "right-skewed"
+        if le_skew > 0.5
+        else "approximately symmetric"
+    )
     n_pos = (resid > 0).sum()
     n_neg = (resid < 0).sum()
 
@@ -252,11 +279,15 @@ def generate_html():
     positive = [name for name, val in model_coeffs.items() if val > 0]
     negative = [name for name, val in model_coeffs.items() if val < 0]
     if negative:
-        sign_text = (f"Most coefficients are positive ({', '.join(positive)}), "
-                     f"while {', '.join(negative)} show(s) a negative association.")
+        sign_text = (
+            f"Most coefficients are positive ({', '.join(positive)}), "
+            f"while {', '.join(negative)} show(s) a negative association."
+        )
     else:
-        sign_text = ("All coefficients are positive, meaning higher education and "
-                     "income are associated with longer life expectancy.")
+        sign_text = (
+            "All coefficients are positive, meaning higher education and "
+            "income are associated with longer life expectancy."
+        )
 
     # ── build coefficient interpretation html ──
     coeff_html = ""
@@ -277,23 +308,26 @@ def generate_html():
             coeff_html += f"""
             <div class="{sig_class}">
                 <strong>{var}</strong> (b = {coeffs[var]:.6f}, p = {pvals[var]:.4f} &mdash; {sig})<br>
-                Each additional unit of {var.replace('_', ' ')} is associated with a
+                Each additional unit of {var.replace("_", " ")} is associated with a
                 <strong>{abs(coeffs[var]):.4f}-year {direction}</strong> in life expectancy,
                 holding other variables constant.
             </div>"""
 
     # ── build subset selection table ──
-    sel_display = results_df[["predictors", "r_squared",
-                              "adj_r_squared", "aic", "bic"]].copy()
+    sel_display = results_df[
+        ["predictors", "r_squared", "adj_r_squared", "aic", "bic"]
+    ].copy()
 
     # ── coefficient table ──
-    coef_df = pd.DataFrame({
-        "variable": model.params.index,
-        "coefficient": model.params.values.round(6),
-        "std error": model.bse.values.round(6),
-        "t-statistic": model.tvalues.values.round(4),
-        "p-value": model.pvalues.values.round(4),
-    })
+    coef_df = pd.DataFrame(
+        {
+            "variable": model.params.index,
+            "coefficient": model.params.values.round(6),
+            "std error": model.bse.values.round(6),
+            "t-statistic": model.tvalues.values.round(4),
+            "p-value": model.pvalues.values.round(4),
+        }
+    )
 
     # ── pearson correlations for EDA ──
     corr_lines = ""
@@ -312,7 +346,7 @@ def generate_html():
 
     if issues:
         adequacy_html = f"""<div class="warning">
-            <strong>Potential issues detected:</strong> {', '.join(issues)}.<br>
+            <strong>Potential issues detected:</strong> {", ".join(issues)}.<br>
             These should be considered when interpreting results but do not necessarily
             invalidate the model. Robust standard errors (HC3) can address heteroscedasticity.
         </div>"""
@@ -322,10 +356,20 @@ def generate_html():
             homoscedastic, and show no significant autocorrelation. OLS assumptions hold.
         </div>"""
 
-    formula_rhs = " + ".join([f"b<sub>{i+1}</sub>({p})" for i,
-                             p in enumerate(best_predictors)])
+    formula_rhs = " + ".join(
+        [f"b<sub>{i + 1}</sub>({p})" for i, p in enumerate(best_predictors)]
+    )
 
     # ── assemble html ──
+    gni_text = ""
+    if "log_gni" in best_predictors:
+        gni_effect = abs(model_coeffs.get("log_gni", 0) * np.log(1.01))
+        gni_text = (
+            "<p>The log transformation of GNI captures diminishing returns of income "
+            "on health: a 1% increase in GNI per capita is associated with a "
+            f"<strong>{gni_effect:.4f}-year</strong> change in life expectancy.</p>"
+        )
+
     html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -427,13 +471,13 @@ def generate_html():
 
     <h3>Selection Result</h3>
     <div class="success">
-        <strong>Best by Adjusted R&sup2;:</strong> {best_adj['predictors']}
-        (Adj R&sup2; = {best_adj['adj_r_squared']:.4f})<br>
-        <strong>Best by AIC:</strong> {best_aic_row['predictors']}
-        (AIC = {best_aic_row['aic']:.2f})<br>
-        <strong>Best by BIC:</strong> {best_bic_row['predictors']}
-        (BIC = {best_bic_row['bic']:.2f})<br><br>
-        <strong>Selected model:</strong> life_expectancy ~ {' + '.join(best_predictors)}
+        <strong>Best by Adjusted R&sup2;:</strong> {best_adj["predictors"]}
+        (Adj R&sup2; = {best_adj["adj_r_squared"]:.4f})<br>
+        <strong>Best by AIC:</strong> {best_aic_row["predictors"]}
+        (AIC = {best_aic_row["aic"]:.2f})<br>
+        <strong>Best by BIC:</strong> {best_bic_row["predictors"]}
+        (BIC = {best_bic_row["bic"]:.2f})<br><br>
+        <strong>Selected model:</strong> life_expectancy ~ {" + ".join(best_predictors)}
     </div>
     <p>All three criteria agree on the same model. Adjusted R&sup2; penalises predictors
     that do not sufficiently improve the fit, ensuring parsimony.</p>
@@ -534,27 +578,27 @@ def generate_html():
     </div>
 
     <h3>6c. Heteroscedasticity</h3>
-    <div class="{'warning' if bp_p < 0.05 else 'success'}">
+    <div class="{"warning" if bp_p < 0.05 else "success"}">
         Breusch-Pagan: statistic = {bp_stat:.4f}, <strong>p = {bp_p:.4f}</strong><br>
         White test: statistic = {white_stat:.4f}, <strong>p = {white_p:.4f}</strong><br><br>
-        {'Heteroscedasticity detected (BP p &lt; 0.05). Standard errors should be treated with caution. Consider using robust standard errors (HC3).' if bp_p < 0.05 else 'No significant heteroscedasticity. The constant variance assumption holds.'}
+        {"Heteroscedasticity detected (BP p &lt; 0.05). Standard errors should be treated with caution. Consider using robust standard errors (HC3)." if bp_p < 0.05 else "No significant heteroscedasticity. The constant variance assumption holds."}
     </div>
     {_img_tag("09_scale_location.png", "Scale-Location Plot")}
 
     <h3>6d. Normality of Residuals</h3>
-    <div class="{'warning' if shapiro_p < 0.05 else 'success'}">
+    <div class="{"warning" if shapiro_p < 0.05 else "success"}">
         Shapiro-Wilk: W = {shapiro_stat:.4f}, <strong>p = {shapiro_p:.4f}</strong><br>
         Jarque-Bera: stat = {jb_stat:.4f}, <strong>p = {jb_p:.4f}</strong><br>
         Skewness = {stats.skew(resid):.4f}, Kurtosis = {stats.kurtosis(resid):.4f}<br><br>
-        {'Residuals deviate from normality, but with n &gt; 100 the Central Limit Theorem provides protection.' if shapiro_p < 0.05 else 'Residuals appear approximately normally distributed.'}
+        {"Residuals deviate from normality, but with n &gt; 100 the Central Limit Theorem provides protection." if shapiro_p < 0.05 else "Residuals appear approximately normally distributed."}
     </div>
     {_img_tag("10_qq_and_histogram.png", "QQ Plot and Histogram")}
 
     <h3>6e. Autocorrelation</h3>
-    <div class="{'warning' if lb_p10 < 0.05 else 'success'}">
+    <div class="{"warning" if lb_p10 < 0.05 else "success"}">
         Ljung-Box (lag 10): <strong>p = {lb_p10:.4f}</strong><br>
         Ljung-Box (lag 20): <strong>p = {lb_p20:.4f}</strong><br><br>
-        {'Significant autocorrelation detected &mdash; may reflect development-level clustering.' if lb_p10 < 0.05 else 'No significant autocorrelation. Residuals appear independent.'}<br>
+        {"Significant autocorrelation detected &mdash; may reflect development-level clustering." if lb_p10 < 0.05 else "No significant autocorrelation. Residuals appear independent."}<br>
         <small><em>Note: For cross-sectional data ordered by HDI rank, Durbin-Watson and
         Ljung-Box should be interpreted cautiously as observation ordering is arbitrary.</em></small>
     </div>
@@ -576,7 +620,7 @@ def generate_html():
 
     <h3>Theoretical and Practical Sense</h3>
     <p>{sign_text}</p>
-    {"<p>The log transformation of GNI captures diminishing returns of income on health: a 1%% increase in GNI per capita is associated with a <strong>%.4f-year</strong> change in life expectancy.</p>" % abs(model_coeffs.get("log_gni", 0) * np.log(1.01)) if "log_gni" in best_predictors else ""}
+    {gni_text}
     <p>From a policy perspective, investments in education (school access and attainment)
     and economic development are associated with longer life expectancy.
     Education improves health literacy and healthcare access;
@@ -632,5 +676,6 @@ def generate_html():
 
 if __name__ == "__main__":
     import webbrowser
+
     path = generate_html()
     webbrowser.open(f"file:///{os.path.abspath(path).replace(os.sep, '/')}")

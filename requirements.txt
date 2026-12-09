@@ -1,0 +1,5 @@
+# One environment for all Python code in this repo:
+#   uv venv --python 3.12 .venv
+#   uv pip install -r requirements.txt
+-r python/requirements.txt
+-r academics/lrm_cia3_case_study/requirements.txt

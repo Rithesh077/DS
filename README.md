@@ -22,9 +22,13 @@ the running notes live in docs/.
 ## what's here
 
 - r scripts and a shiny dashboard
-- python scripts and small utilities
+- python notebooks and small utilities
 - generated outputs go under outputs/ (ignored by default)
 - local datasets go under data/ (ignored by default)
+
+## python notebooks
+
+- [instructor effectiveness modeling](python/instructor_effectiveness.ipynb): normalizes 2,000 edtech batch records into a 3nf sqlite database, decomposes instructor vs course variance and pca structure, derives outcome-based effectiveness tiers via 1d k-means, and predicts tiers from leak-free engagement/consistency features using regularized logistic regression and tree baselines.
 
 ## older work (mostly r)
 
@@ -38,7 +42,16 @@ the running notes live in docs/.
 ## running
 
 - r: run scripts in the r folder, or run the shiny app
-- python: create a venv, install dependencies, run scripts in the python folder
+- python: one environment for everything (notebooks included):
 
+  ```bash
+  uv venv --python 3.12 .venv
+  uv pip install -r requirements.txt
+  ```
 
-- R_academics TSA lab 9 dataset: https://fred.stlouisfed.org/series/CPIAUCSL 
+  then pick `.venv` as the interpreter / notebook kernel. `ruff check` and
+  `ruff format` use the settings in `ruff.toml`.
+
+## data sources
+
+- academics/TSA_F lab 9 dataset: https://fred.stlouisfed.org/series/CPIAUCSL

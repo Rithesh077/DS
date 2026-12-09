@@ -9,6 +9,7 @@ step 1: data understanding
 """
 
 import re
+
 import pandas as pd
 from config import DATASET_PATH
 
@@ -35,21 +36,33 @@ def load_and_clean():
     df_clean = df_clean[df_clean.columns[cols_to_keep]]
 
     df_clean.columns = [
-        "hdi_rank", "country", "hdi_value",
-        "life_expectancy", "expected_schooling", "mean_schooling",
-        "gni_per_capita", "gni_rank_minus_hdi_rank", "hdi_rank_2022"
-    ][:len(cols_to_keep)]
+        "hdi_rank",
+        "country",
+        "hdi_value",
+        "life_expectancy",
+        "expected_schooling",
+        "mean_schooling",
+        "gni_per_capita",
+        "gni_rank_minus_hdi_rank",
+        "hdi_rank_2022",
+    ][: len(cols_to_keep)]
 
     # clean footnotes from numeric columns (e.g. '85.5 g' -> '85.5')
     # this regex approach is from the dir2 cleaning script
     def strip_footnotes(value):
         if isinstance(value, str):
-            return re.sub(r'[a-z,]', '', value).strip()
+            return re.sub(r"[a-z,]", "", value).strip()
         return value
 
-    numeric_cols = ["hdi_value", "life_expectancy", "expected_schooling",
-                    "mean_schooling", "gni_per_capita", "gni_rank_minus_hdi_rank",
-                    "hdi_rank_2022"]
+    numeric_cols = [
+        "hdi_value",
+        "life_expectancy",
+        "expected_schooling",
+        "mean_schooling",
+        "gni_per_capita",
+        "gni_rank_minus_hdi_rank",
+        "hdi_rank_2022",
+    ]
     for col in numeric_cols:
         if col in df_clean.columns:
             df_clean[col] = df_clean[col].apply(strip_footnotes)
@@ -61,7 +74,9 @@ def load_and_clean():
     df_clean = df_clean.reset_index(drop=True)
 
     # report dataset description
-    print(f"cleaned dataset: {df_clean.shape[0]} observations x {df_clean.shape[1]} variables\n")
+    print(
+        f"cleaned dataset: {df_clean.shape[0]} observations x {df_clean.shape[1]} variables\n"
+    )
     print("variable types:")
     for col in df_clean.columns:
         vtype = "categorical" if df_clean[col].dtype == "object" else "numeric"

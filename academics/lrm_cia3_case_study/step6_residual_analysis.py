@@ -10,13 +10,13 @@ diagnostic checks:
   f) overall model adequacy assessment
 """
 
-import numpy as np
 import matplotlib.pyplot as plt
-from scipy import stats
+import numpy as np
 import statsmodels.api as sm
-from statsmodels.stats.diagnostic import het_breuschpagan, het_white, acorr_ljungbox
-from statsmodels.tsa.stattools import acf
 from config import save_fig
+from scipy import stats
+from statsmodels.stats.diagnostic import acorr_ljungbox, het_breuschpagan, het_white
+from statsmodels.tsa.stattools import acf
 
 
 def residual_analysis(model, df_analysis, X_const):
@@ -28,12 +28,18 @@ def residual_analysis(model, df_analysis, X_const):
     # 6a: residuals vs fitted values
     print("6a. residuals vs fitted values\n")
     fig, ax = plt.subplots(figsize=(10, 6))
-    ax.scatter(fitted, resid, s=28, alpha=0.55, color="#00bcd4",
-               edgecolors="white", linewidths=0.3)
+    ax.scatter(
+        fitted,
+        resid,
+        s=28,
+        alpha=0.55,
+        color="#00bcd4",
+        edgecolors="white",
+        linewidths=0.3,
+    )
     ax.axhline(0, color="red", ls="--", lw=2)
     lowess = sm.nonparametric.lowess(resid, fitted, frac=0.4)
-    ax.plot(lowess[:, 0], lowess[:, 1], color="#f39c12",
-            lw=2.5, label="lowess trend")
+    ax.plot(lowess[:, 0], lowess[:, 1], color="#f39c12", lw=2.5, label="lowess trend")
     ax.set_xlabel("fitted values (years)")
     ax.set_ylabel("residuals (years)")
     ax.set_title("residuals vs fitted values", weight="bold")
@@ -53,7 +59,7 @@ def residual_analysis(model, df_analysis, X_const):
     n_pos = (resid > 0).sum()
     n_neg = (resid < 0).sum()
     print(f"  positive: {n_pos}, negative: {n_neg}")
-    print(f"  the mean is essentially zero, which is expected for ols.\n")
+    print("  the mean is essentially zero, which is expected for ols.\n")
 
     # 6c: heteroscedasticity
     print("6c. heteroscedasticity check\n")
@@ -66,8 +72,7 @@ def residual_analysis(model, df_analysis, X_const):
         print("    heteroscedasticity detected - variance of errors is not constant")
 
     white_stat, white_p, _, _ = het_white(resid, X_const)
-    print(
-        f"  white test:    statistic = {white_stat:.4f}, p-value = {white_p:.4f}")
+    print(f"  white test:    statistic = {white_stat:.4f}, p-value = {white_p:.4f}")
     if white_p > 0.05:
         print("    no significant heteroscedasticity detected")
     else:
@@ -82,12 +87,19 @@ def residual_analysis(model, df_analysis, X_const):
     # scale-location plot
     std_resid = model.get_influence().resid_studentized_internal
     fig, ax = plt.subplots(figsize=(10, 6))
-    ax.scatter(fitted, np.sqrt(np.abs(std_resid)), s=28, alpha=0.55,
-               color="#e74c3c", edgecolors="white", linewidths=0.3)
-    lowess_sc = sm.nonparametric.lowess(
-        np.sqrt(np.abs(std_resid)), fitted, frac=0.4)
-    ax.plot(lowess_sc[:, 0], lowess_sc[:, 1],
-            color="#f39c12", lw=2.5, label="lowess trend")
+    ax.scatter(
+        fitted,
+        np.sqrt(np.abs(std_resid)),
+        s=28,
+        alpha=0.55,
+        color="#e74c3c",
+        edgecolors="white",
+        linewidths=0.3,
+    )
+    lowess_sc = sm.nonparametric.lowess(np.sqrt(np.abs(std_resid)), fitted, frac=0.4)
+    ax.plot(
+        lowess_sc[:, 0], lowess_sc[:, 1], color="#f39c12", lw=2.5, label="lowess trend"
+    )
     ax.set_xlabel("fitted values (years)")
     ax.set_ylabel("sqrt(|standardized residuals|)")
     ax.set_title("scale-location plot (heteroscedasticity)", weight="bold")
@@ -103,7 +115,8 @@ def residual_analysis(model, df_analysis, X_const):
     print(f"  shapiro-wilk: W = {shapiro_stat:.4f}, p = {shapiro_p:.4f}")
     print(f"  jarque-bera:  stat = {jb_stat:.4f}, p = {jb_p:.4f}")
     print(
-        f"  skewness = {stats.skew(resid):.4f}, kurtosis = {stats.kurtosis(resid):.4f}")
+        f"  skewness = {stats.skew(resid):.4f}, kurtosis = {stats.kurtosis(resid):.4f}"
+    )
     if shapiro_p > 0.05:
         print("  residuals appear normally distributed")
     else:
@@ -121,8 +134,7 @@ def residual_analysis(model, df_analysis, X_const):
 
     ax = axes[0]
     (osm, osr), (slope, intercept, _) = stats.probplot(resid, dist="norm")
-    ax.scatter(osm, osr, s=22, alpha=0.6, color="#667eea",
-               edgecolors="white", lw=0.3)
+    ax.scatter(osm, osr, s=22, alpha=0.6, color="#667eea", edgecolors="white", lw=0.3)
     xs = np.array([osm.min(), osm.max()])
     ax.plot(xs, slope * xs + intercept, "r--", lw=2)
     ax.set_xlabel("theoretical quantiles")
@@ -131,11 +143,15 @@ def residual_analysis(model, df_analysis, X_const):
     ax.grid(alpha=0.3)
 
     ax = axes[1]
-    ax.hist(resid, bins=25, density=True, alpha=0.6,
-            color="#9b59b6", edgecolor="white")
+    ax.hist(resid, bins=25, density=True, alpha=0.6, color="#9b59b6", edgecolor="white")
     xn = np.linspace(resid.min(), resid.max(), 200)
-    ax.plot(xn, stats.norm.pdf(xn, np.mean(resid), np.std(resid)),
-            "r-", lw=2, label="normal curve")
+    ax.plot(
+        xn,
+        stats.norm.pdf(xn, np.mean(resid), np.std(resid)),
+        "r-",
+        lw=2,
+        label="normal curve",
+    )
     ax.set_xlabel("residual (years)")
     ax.set_ylabel("density")
     ax.set_title("histogram of residuals", weight="bold")
@@ -170,11 +186,15 @@ def residual_analysis(model, df_analysis, X_const):
 
     fig, ax = plt.subplots(figsize=(10, 5))
     lags = list(range(n_lags + 1))
-    bar_colors = ["#e74c3c" if abs(
-        v) > conf_band else "#00bcd4" for v in acf_values]
+    bar_colors = ["#e74c3c" if abs(v) > conf_band else "#00bcd4" for v in acf_values]
     ax.bar(lags, acf_values, color=bar_colors, width=0.6)
-    ax.axhline(conf_band, ls="--", color="#f39c12", lw=1.5,
-               label=f"95% ci (+/-{conf_band:.3f})")
+    ax.axhline(
+        conf_band,
+        ls="--",
+        color="#f39c12",
+        lw=1.5,
+        label=f"95% ci (+/-{conf_band:.3f})",
+    )
     ax.axhline(-conf_band, ls="--", color="#f39c12", lw=1.5)
     ax.axhline(0, color="grey", lw=0.5)
     ax.set_xlabel("lag")
@@ -214,6 +234,7 @@ if __name__ == "__main__":
     from step2_variable_identification import identify_variables
     from step3_variable_selection import variable_selection
     from step5_model_estimation import fit_model
+
     df = load_and_clean()
     df_analysis = identify_variables(df)
     best_predictors, _ = variable_selection(df_analysis)
